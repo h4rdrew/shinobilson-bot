@@ -44,6 +44,9 @@ jobs:
       - name: Construir imagem Docker
         run: docker build --tag shinobilson-bot:ci .
 
+      - name: Validar fila de buscas e fluxo Opus
+        run: node --test tests/*.test.mjs
+
       - name: Validar FFmpeg e yt-dlp da imagem
         run: |
           docker run --rm --entrypoint node shinobilson-bot:ci -e "

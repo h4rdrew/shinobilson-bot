@@ -232,7 +232,9 @@ export class GuildMusicQueue {
 
       const ffmpeg = spawn(ffmpegPath, [
         "-hide_banner", "-loglevel", "error", "-i", "pipe:0",
-        "-f", "s16le", "-ar", "48000", "-ac", "2", "pipe:1",
+        "-vn", "-ar", "48000", "-ac", "2",
+        "-c:a", "libopus", "-b:a", "128k", "-frame_duration", "20",
+        "-threads", "1", "-f", "opus", "pipe:1",
       ], { stdio: ["pipe", "pipe", "pipe"] });
       pipeline(downloader.stdout, ffmpeg.stdin!, (error) => {
         if (!error) return;
@@ -281,7 +283,7 @@ export class GuildMusicQueue {
       });
 
       const resource = createAudioResource(ffmpeg.stdout!, {
-        inputType: StreamType.Raw,
+        inputType: StreamType.OggOpus,
         metadata: track,
       });
       this.player.play(resource);

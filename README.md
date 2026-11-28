@@ -141,6 +141,10 @@ Get-Content .\logs\bot.log -Wait
 
 ## Observações sobre o YouTube
 
+Para reduzir a carga em VPS pequenas, o bot executa uma busca por vez entre todos os servidores, com até cinco pedidos aguardando. Cada busca tem limite de 45 segundos e a espera na fila tem limite de 60 segundos. Pedidos excedentes ou expirados recebem uma mensagem para tentar novamente. No Linux, as buscas usam menor prioridade de CPU que a reprodução. Esses limites valem para `/play`, `/play-next`, `/search` e `/random`.
+
+O FFmpeg converte o áudio para Opus estéreo de 48 kHz em um processo separado, evitando a codificação por `opusscript` no processo principal do bot. O fluxo entre yt-dlp e FFmpeg continua usando `pipeline` para permitir cancelamentos seguros.
+
 O projeto usa `yt-dlp`, instalado automaticamente pelo `youtube-dl-exec`. Como o YouTube altera seus mecanismos com frequência, mantenha as dependências atualizadas. Em servidores onde o YouTube exige login, exporte seus próprios cookies no formato Netscape, proteja o arquivo e indique seu caminho em `YOUTUBE_COOKIES_FILE`. Nunca versione tokens ou cookies.
 
 A imagem Docker fixa o `yt-dlp` em `2026.11.23` pelo argumento de build `YT_DLP_VERSION` no `Dockerfile` e verifica a versão instalada durante a construção. Ao atualizar o extrator, altere esse valor e publique uma nova versão da imagem. Reiniciar o container não atualiza o binário; no deploy pelo GHCR, é necessário baixar e recriar o serviço com a nova imagem. O cache de `npm ci` pode manter um extrator antigo quando a versão não é fixada no build.

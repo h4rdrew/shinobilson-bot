@@ -12,7 +12,7 @@ import {
 import { config } from "./config.js";
 import { formatDuration, truncate } from "./format.js";
 import { QueueManager } from "./music-queue.js";
-import { searchYouTube, type Track } from "./youtube.js";
+import { searchErrorMessage, searchYouTube, shutdownYouTubeSearches, type Track } from "./youtube.js";
 import { logger } from "./logger.js";
 import { buildRandomSearch, getRandomGenre, selectRandomTracks } from "./random.js";
 
@@ -118,7 +118,7 @@ async function handlePlay(
       guildId: interaction.guildId,
       userId: interaction.user.id,
     });
-    await interaction.editReply("O YouTube não respondeu à pesquisa. Tente novamente em instantes.");
+    await interaction.editReply(searchErrorMessage(error));
   }
 }
 
@@ -176,7 +176,7 @@ async function handleSearch(interaction: ChatInputCommandInteraction): Promise<v
       guildId: interaction.guildId,
       userId: interaction.user.id,
     });
-    await interaction.editReply("O YouTube não respondeu à pesquisa. Tente novamente em instantes.");
+    await interaction.editReply(searchErrorMessage(error));
   }
 }
 
@@ -275,7 +275,7 @@ async function handleRandom(interaction: ChatInputCommandInteraction): Promise<v
       genre: genre.value,
       quantity,
     });
-    await interaction.editReply("O YouTube não respondeu à pesquisa. Tente novamente em instantes.");
+    await interaction.editReply(searchErrorMessage(error));
   }
 }
 
@@ -381,6 +381,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 });
 
 async function shutdown(): Promise<void> {
+  shutdownYouTubeSearches();
   queues.destroyAll();
   client.destroy();
   process.exit(0);
@@ -390,6 +391,7 @@ process.once("SIGINT", () => void shutdown());
 process.once("SIGTERM", () => void shutdown());
 process.on("uncaughtException", (error) => {
   logger.error("process.uncaught_exception", error);
+  shutdownYouTubeSearches();
   queues.destroyAll();
   client.destroy();
   process.exitCode = 1;

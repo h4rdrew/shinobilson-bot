@@ -6,12 +6,28 @@ import {
   rmSync,
   unlinkSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { setPriority, tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { youtubeDl as youtubedl } from "youtube-dl-exec";
 import { config } from "./config.js";
 import { logger } from "./logger.js";
+import { SearchQueueError, SearchScheduler } from "./search-scheduler.js";
+
+const searchScheduler = new SearchScheduler();
+const searchTimeoutMs = 45_000;
+const activeSearchCancellations = new Set<() => void>();
+
+export function shutdownYouTubeSearches(): void {
+  searchScheduler.stop();
+  for (const cancel of activeSearchCancellations) cancel();
+}
+
+export function searchErrorMessage(error: unknown): string {
+  return error instanceof SearchQueueError
+    ? error.message
+    : "O YouTube não respondeu à pesquisa. Tente novamente em instantes.";
+}
 
 export interface Track {
   id: string;
@@ -149,6 +165,15 @@ export async function searchYouTube(
   const trimmed = query.trim();
   if (!trimmed) return [];
 
+  logger.debug("youtube.search.queued", { pending: searchScheduler.pending });
+  return searchScheduler.run(() => executeSearch(trimmed, requestedBy, limit));
+}
+
+async function executeSearch(
+  trimmed: string,
+  requestedBy: string,
+  limit: number,
+): Promise<Track[]> {
   const directUrl = isYouTubeUrl(trimmed);
   const target = directUrl ? trimmed : `ytsearch${limit}:${trimmed}`;
   const startedAt = Date.now();
@@ -161,13 +186,65 @@ export async function searchYouTube(
 
   const runtimeCookies = prepareRuntimeCookies();
   try {
-    const output = (await youtubedl(target, {
+    const subprocess = youtubedl.exec(target, {
       ...commonFlags(runtimeCookies.file),
       dumpSingleJson: true,
       skipDownload: true,
       flatPlaylist: true,
+      socketTimeout: 15,
+      retries: 1,
+      extractorRetries: 1,
       ...(directUrl ? { noPlaylist: true } : {}),
-    })) as YtDlpResult;
+    }, { detached: process.platform === "linux" });
+
+    if (process.platform === "linux" && subprocess.pid) {
+      try {
+        // Descendant JS runtimes inherit this lower scheduling priority.
+        setPriority(subprocess.pid, 10);
+      } catch (error) {
+        logger.warn("youtube.search.priority_failed", {
+          code: (error as NodeJS.ErrnoException).code,
+        });
+      }
+    }
+
+    let timedOut = false;
+    const cancel = () => {
+      try {
+        // Kill the entire Linux process group, including challenge solvers.
+        if (process.platform === "linux" && subprocess.pid) {
+          process.kill(-subprocess.pid, "SIGKILL");
+        } else {
+          subprocess.kill("SIGKILL");
+        }
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ESRCH") {
+          logger.warn("youtube.search.kill_failed", {
+            code: (error as NodeJS.ErrnoException).code,
+          });
+          subprocess.kill("SIGKILL");
+        }
+      }
+    };
+    activeSearchCancellations.add(cancel);
+    const timer = setTimeout(() => {
+      timedOut = true;
+      cancel();
+    }, searchTimeoutMs);
+
+    let output: YtDlpResult;
+    try {
+      const result = await subprocess;
+      output = JSON.parse(result.stdout) as YtDlpResult;
+    } catch (error) {
+      if (timedOut) {
+        throw new SearchQueueError("O YouTube demorou demais para responder. Tente novamente em instantes.");
+      }
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      activeSearchCancellations.delete(cancel);
+    }
 
     const entries = output.entries ?? [output];
     const tracks = entries
