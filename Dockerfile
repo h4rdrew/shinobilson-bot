@@ -8,7 +8,10 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY package.json package-lock.json ./
-RUN npm ci
+# Fixe a versão para evitar que o cache do npm ci preserve um extrator obsoleto.
+ARG YT_DLP_VERSION=2026.11.23
+RUN YOUTUBE_DL_HOST="https://github.com/yt-dlp/yt-dlp/releases/download/${YT_DLP_VERSION}/yt-dlp" npm ci \
+    && test "$(./node_modules/youtube-dl-exec/bin/yt-dlp --version)" = "${YT_DLP_VERSION}"
 
 COPY tsconfig.json ./
 COPY src ./src

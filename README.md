@@ -143,6 +143,8 @@ Get-Content .\logs\bot.log -Wait
 
 O projeto usa `yt-dlp`, instalado automaticamente pelo `youtube-dl-exec`. Como o YouTube altera seus mecanismos com frequência, mantenha as dependências atualizadas. Em servidores onde o YouTube exige login, exporte seus próprios cookies no formato Netscape, proteja o arquivo e indique seu caminho em `YOUTUBE_COOKIES_FILE`. Nunca versione tokens ou cookies.
 
+A imagem Docker fixa o `yt-dlp` em `2026.11.23` pelo argumento de build `YT_DLP_VERSION` no `Dockerfile` e verifica a versão instalada durante a construção. Ao atualizar o extrator, altere esse valor e publique uma nova versão da imagem. Reiniciar o container não atualiza o binário; no deploy pelo GHCR, é necessário baixar e recriar o serviço com a nova imagem. O cache de `npm ci` pode manter um extrator antigo quando a versão não é fixada no build.
+
 Quando usar cookies no container, mantenha o arquivo em `secrets/youtube-cookies.txt` e configure:
 
 ```env
